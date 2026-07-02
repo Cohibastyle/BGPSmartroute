@@ -1,0 +1,186 @@
+openapi: 3.1.0
+info:
+  title: BGP SmartRoute API
+  version: 0.1.0
+  description: Phase 0 API contract draft covering platform metadata and router onboarding boundaries.
+servers:
+  - url: http://localhost:8080
+paths:
+  /healthz:
+    get:
+      summary: Health probe for service readiness
+      operationId: getHealth
+      responses:
+        '200':
+          description: Service is healthy
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+  /api/v1/meta:
+    get:
+      summary: Return current platform baseline metadata
+      operationId: getPlatformMeta
+      responses:
+        '200':
+          description: Platform metadata
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MetaResponse'
+  /api/v1/routers:
+    get:
+      summary: List configured routers
+      operationId: listRouters
+      responses:
+        '200':
+          description: Router list
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Router'
+                required:
+                  - items
+    post:
+      summary: Create a router definition
+      operationId: createRouter
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateRouterRequest'
+      responses:
+        '201':
+          description: Router created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Router'
+        '400':
+          description: Validation error
+        '403':
+          description: Forbidden
+components:
+  schemas:
+    HealthResponse:
+      type: object
+      properties:
+        status:
+          type: string
+          examples: [ok]
+        environment:
+          type: string
+      required:
+        - status
+        - environment
+    MetaResponse:
+      type: object
+      properties:
+        service:
+          type: string
+        environment:
+          type: string
+        startedAt:
+          type: string
+          format: date-time
+        supportedRouters:
+          type: array
+          items:
+            type: string
+        timescaleDeferred:
+          type: boolean
+        frontendOrigin:
+          type: string
+        phase:
+          type: integer
+      required:
+        - service
+        - environment
+        - startedAt
+        - supportedRouters
+        - timescaleDeferred
+        - frontendOrigin
+        - phase
+    Router:
+      type: object
+      properties:
+        id:
+          type: integer
+        routerName:
+          type: string
+        providerName:
+          type: string
+        vendor:
+          type: string
+        managementAddress:
+          type: string
+        enabled:
+          type: boolean
+        parallelPingStreams:
+          type: integer
+        pingTimeoutMs:
+          type: integer
+        timeBetweenPingsMs:
+          type: integer
+      required:
+        - id
+        - routerName
+        - providerName
+        - vendor
+        - managementAddress
+        - enabled
+        - parallelPingStreams
+        - pingTimeoutMs
+        - timeBetweenPingsMs
+    CreateRouterRequest:
+      type: object
+      properties:
+        routerName:
+          type: string
+        providerName:
+          type: string
+        vendor:
+          type: string
+          enum: [cisco-ios-xe, frr]
+        managementAddress:
+          type: string
+        username:
+          type: string
+        authMethod:
+          type: string
+          enum: [password_ref, private_key_ref]
+        passwordSecretRef:
+          type: string
+        privateKeySecretRef:
+          type: string
+        enabled:
+          type: boolean
+          default: true
+        parallelPingStreams:
+          type: integer
+          minimum: 1
+          maximum: 5000
+          default: 250
+        pingTimeoutMs:
+          type: integer
+          minimum: 100
+          maximum: 10000
+          default: 1000
+        timeBetweenPingsMs:
+          type: integer
+          minimum: 0
+          maximum: 10000
+          default: 0
+      required:
+        - routerName
+        - providerName
+        - vendor
+        - managementAddress
+        - username
+        - authMethod

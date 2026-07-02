@@ -1,0 +1,1 @@
+{"root":["./src/app.tsx","./src/api.ts","./src/components.tsx","./src/main.tsx","./src/useasync.ts","./src/vite-env.d.ts","./src/pages/backupspage.tsx","./src/pages/dashboardpage.tsx","./src/pages/lookingglasspage.tsx","./src/pages/settingspage.tsx","./src/pages/statuspage.tsx","./src/pages/sunburstpage.tsx"],"version":"5.6.3"}
