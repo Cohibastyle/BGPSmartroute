@@ -46,9 +46,17 @@ func (server *Server) routes() {
 	server.mux.HandleFunc("PUT /api/v1/routers/{id}", server.handleUpdateRouter)
 	server.mux.HandleFunc("DELETE /api/v1/routers/{id}", server.handleDeleteRouter)
 	server.mux.HandleFunc("POST /api/v1/routers/{id}/enable", server.handleEnableRouter)
+	server.mux.HandleFunc("POST /api/v1/routers/{id}/private-key", server.handleSetRouterPrivateKey)
+	server.mux.HandleFunc("DELETE /api/v1/routers/{id}/private-key", server.handleDeleteRouterPrivateKey)
+	server.mux.HandleFunc("POST /api/v1/routers/{id}/private-key/test", server.handleTestRouterPrivateKey)
 	server.mux.HandleFunc("GET /api/v1/routers/{id}/interfaces", server.handleRouterInterfaces)
+	server.mux.HandleFunc("POST /api/v1/routers/{id}/interfaces", server.handleCreateRouterInterface)
+	server.mux.HandleFunc("POST /api/v1/routers/{id}/interfaces/autoconfig", server.handleAutoConfigRouterInterfaces)
+	server.mux.HandleFunc("POST /api/v1/routers/{id}/interfaces/autoconfig/undo", server.handleUndoAutoConfigRouterInterfaces)
 
 	server.mux.HandleFunc("GET /api/v1/interfaces", server.handleListInterfaces)
+	server.mux.HandleFunc("PUT /api/v1/interfaces/{id}", server.handleUpdateInterface)
+	server.mux.HandleFunc("DELETE /api/v1/interfaces/{id}", server.handleDeleteInterface)
 	server.mux.HandleFunc("GET /api/v1/jobs", server.handleListJobs)
 
 	server.mux.HandleFunc("GET /api/v1/diagnostics", server.handleListDiagnostics)

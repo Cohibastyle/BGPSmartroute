@@ -10,14 +10,18 @@ import (
 // ErrNotFound is returned when a requested record does not exist.
 var ErrNotFound = errors.New("record not found")
 
+// ErrNoAutoConfigSnapshot is returned when there is no saved autoconfig snapshot to undo.
+var ErrNoAutoConfigSnapshot = errors.New("no autoconfig snapshot")
+
 // Store is a thread-safe in-memory data store seeded with sample data so the
 // UI can be validated over HTTP without a database dependency.
 type Store struct {
 	mu sync.RWMutex
 
-	routers    map[int64]*Router
-	interfaces map[int64]*Interface
-	jobs       map[int64]*Job
+	routers     map[int64]*Router
+	interfaces  map[int64]*Interface
+	lastAutoCfg map[int64][]*Interface
+	jobs        map[int64]*Job
 	diagnostics []*DiagnosticRun
 	configSnaps []*ConfigSnapshot
 	dbBackups   []*DatabaseBackup
@@ -33,9 +37,10 @@ type Store struct {
 // New builds a store populated with representative sample data.
 func New() *Store {
 	store := &Store{
-		routers:    make(map[int64]*Router),
-		interfaces: make(map[int64]*Interface),
-		jobs:       make(map[int64]*Job),
+		routers:     make(map[int64]*Router),
+		interfaces:  make(map[int64]*Interface),
+		lastAutoCfg: make(map[int64][]*Interface),
+		jobs:        make(map[int64]*Job),
 	}
 
 	store.seed()
@@ -47,22 +52,27 @@ func (store *Store) seed() {
 	now := time.Now().UTC()
 
 	seedRouters := []*Router{
-		{RouterName: "edge-router-01", ProviderName: "ISP-A", Vendor: "cisco-ios-xe", ManagementAddress: "10.0.0.1", Username: "netops", AuthMethod: "private_key_ref", Description: "Primary transit edge", CapacityMbps: 10000, Enabled: true, ParallelPingStreams: 250, TimeBetweenPingsMs: 0, PingTimeoutMs: 1000, BackupIntervalMin: 60, RetentionCount: 30},
-		{RouterName: "edge-router-02", ProviderName: "ISP-B", Vendor: "frr", ManagementAddress: "10.0.0.2", Username: "netops", AuthMethod: "private_key_ref", Description: "Secondary transit edge", CapacityMbps: 5000, Enabled: true, ParallelPingStreams: 500, TimeBetweenPingsMs: 5, PingTimeoutMs: 1500, BackupIntervalMin: 120, RetentionCount: 20},
-		{RouterName: "peer-router-03", ProviderName: "ISP-C", Vendor: "cisco-ios-xe", ManagementAddress: "10.0.0.3", Username: "netops", AuthMethod: "password_ref", Description: "IX peering router", CapacityMbps: 20000, Enabled: false, ParallelPingStreams: 1000, TimeBetweenPingsMs: 0, PingTimeoutMs: 1000, BackupIntervalMin: 60, RetentionCount: 30},
+		{RouterName: "edge-router-01", ProviderName: "ISP-A", Vendor: "cisco-ios-xe", RouterModel: "ASR-1001-X", ManagementAddress: "10.0.0.1", Username: "netops", AuthMethod: "private_key_ref", HasPrivateKey: true, PrivateKey: "-----BEGIN PRIVATE KEY-----\nmock\n-----END PRIVATE KEY-----", KeyTestStatus: "passed", Description: "Primary transit edge", CapacityMbps: 10000, Enabled: true, ParallelPingStreams: 250, TimeBetweenPingsMs: 0, PingTimeoutMs: 1000, BackupIntervalMin: 60, RetentionCount: 30, PollingStages: defaultPollingStages("running")},
+		{RouterName: "edge-router-02", ProviderName: "ISP-B", Vendor: "frr", RouterModel: "FRR 10.1", ManagementAddress: "10.0.0.2", Username: "netops", AuthMethod: "private_key_ref", HasPrivateKey: true, PrivateKey: "-----BEGIN PRIVATE KEY-----\nmock\n-----END PRIVATE KEY-----", KeyTestStatus: "untested", Description: "Secondary transit edge", CapacityMbps: 5000, Enabled: true, ParallelPingStreams: 500, TimeBetweenPingsMs: 5, PingTimeoutMs: 1500, BackupIntervalMin: 120, RetentionCount: 20, PollingStages: defaultPollingStages("pending")},
+		{RouterName: "peer-router-03", ProviderName: "ISP-C", Vendor: "cisco-ios-xe", RouterModel: "NCS-540", ManagementAddress: "10.0.0.3", Username: "netops", AuthMethod: "password_ref", KeyTestStatus: "not_applicable", Description: "IX peering router", CapacityMbps: 20000, Enabled: false, ParallelPingStreams: 1000, TimeBetweenPingsMs: 0, PingTimeoutMs: 1000, BackupIntervalMin: 60, RetentionCount: 30, PollingStages: defaultPollingStages("failed")},
 	}
 	for _, router := range seedRouters {
 		store.nextRouterID++
 		router.ID = store.nextRouterID
+		if router.AuthMethod == "private_key_ref" && router.HasPrivateKey {
+			testedAt := now.Add(-90 * time.Minute)
+			router.KeyLastTestedAt = &testedAt
+		}
 		router.CreatedAt = now.Add(-72 * time.Hour)
 		router.UpdatedAt = now.Add(-2 * time.Hour)
 		store.routers[router.ID] = router
 	}
 
 	seedInterfaces := []*Interface{
-		{RouterID: 1, InterfaceName: "GigabitEthernet0/0", SourceAddress: "203.0.113.2", SourceNetwork: "203.0.113.0/30", ProviderName: "ISP-A", InterfaceType: "transit", BandwidthMbps: 10000, Enabled: true},
-		{RouterID: 2, InterfaceName: "eth0", SourceAddress: "198.51.100.2", SourceNetwork: "198.51.100.0/30", ProviderName: "ISP-B", InterfaceType: "transit", BandwidthMbps: 5000, Enabled: true},
-		{RouterID: 3, InterfaceName: "GigabitEthernet0/1", SourceAddress: "192.0.2.2", SourceNetwork: "192.0.2.0/30", ProviderName: "ISP-C", InterfaceType: "peer", BandwidthMbps: 20000, Enabled: true},
+		{RouterID: 1, InterfaceName: "GigabitEthernet0/0", SourceAddress: "203.0.113.2", SourceNetwork: "203.0.113.0/30", ProviderName: "ISP-A", InterfaceType: "transit", BandwidthMbps: 10000, Description: "Primary upstream handoff", Enabled: true},
+		{RouterID: 1, InterfaceName: "GigabitEthernet0/1", SourceAddress: "203.0.113.6", SourceNetwork: "203.0.113.4/30", ProviderName: "ISP-A", InterfaceType: "peer", BandwidthMbps: 10000, Description: "Public peering fabric", Enabled: true},
+		{RouterID: 2, InterfaceName: "eth0", SourceAddress: "198.51.100.2", SourceNetwork: "198.51.100.0/30", ProviderName: "ISP-B", InterfaceType: "transit", BandwidthMbps: 5000, Description: "Transit uplink", Enabled: true},
+		{RouterID: 3, InterfaceName: "GigabitEthernet0/1", SourceAddress: "192.0.2.2", SourceNetwork: "192.0.2.0/30", ProviderName: "ISP-C", InterfaceType: "peer", BandwidthMbps: 20000, Description: "Exchange peer interface", Enabled: true},
 	}
 	for _, iface := range seedInterfaces {
 		store.nextInterfaceID++
@@ -135,6 +145,15 @@ func (store *Store) CreateRouter(router *Router) *Router {
 
 	store.nextRouterID++
 	router.ID = store.nextRouterID
+	if router.AuthMethod != "private_key_ref" {
+		router.PrivateKey = ""
+		router.HasPrivateKey = false
+		router.KeyTestStatus = "not_applicable"
+	} else if router.HasPrivateKey {
+		router.KeyTestStatus = "untested"
+	} else if router.KeyTestStatus == "" {
+		router.KeyTestStatus = "missing"
+	}
 	now := time.Now().UTC()
 	router.CreatedAt = now
 	router.UpdatedAt = now
@@ -155,6 +174,17 @@ func (store *Store) UpdateRouter(id int64, updated *Router) (*Router, error) {
 
 	updated.ID = existing.ID
 	updated.CreatedAt = existing.CreatedAt
+	updated.PollingStages = existing.PollingStages
+	updated.PrivateKey = existing.PrivateKey
+	updated.HasPrivateKey = existing.HasPrivateKey
+	updated.KeyTestStatus = existing.KeyTestStatus
+	updated.KeyLastTestedAt = existing.KeyLastTestedAt
+	if updated.AuthMethod != "private_key_ref" {
+		updated.PrivateKey = ""
+		updated.HasPrivateKey = false
+		updated.KeyTestStatus = "not_applicable"
+		updated.KeyLastTestedAt = nil
+	}
 	updated.UpdatedAt = time.Now().UTC()
 	store.routers[id] = updated
 
@@ -173,6 +203,13 @@ func (store *Store) SetRouterEnabled(id int64, enabled bool) (*Router, error) {
 
 	router.Enabled = enabled
 	router.UpdatedAt = time.Now().UTC()
+	if !enabled {
+		for _, iface := range store.interfaces {
+			if iface.RouterID == id {
+				iface.Enabled = false
+			}
+		}
+	}
 
 	return router, nil
 }
@@ -189,6 +226,69 @@ func (store *Store) DeleteRouter(id int64) error {
 	delete(store.routers, id)
 
 	return nil
+}
+
+// SetRouterPrivateKey stores or replaces a router private key.
+func (store *Store) SetRouterPrivateKey(id int64, privateKey string) (*Router, error) {
+	store.mu.Lock()
+	defer store.mu.Unlock()
+
+	router, ok := store.routers[id]
+	if !ok {
+		return nil, ErrNotFound
+	}
+
+	router.PrivateKey = privateKey
+	router.HasPrivateKey = true
+	router.KeyTestStatus = "untested"
+	router.KeyLastTestedAt = nil
+	router.AuthMethod = "private_key_ref"
+	router.UpdatedAt = time.Now().UTC()
+
+	return router, nil
+}
+
+// DeleteRouterPrivateKey removes a stored router private key.
+func (store *Store) DeleteRouterPrivateKey(id int64) (*Router, error) {
+	store.mu.Lock()
+	defer store.mu.Unlock()
+
+	router, ok := store.routers[id]
+	if !ok {
+		return nil, ErrNotFound
+	}
+
+	router.PrivateKey = ""
+	router.HasPrivateKey = false
+	router.KeyTestStatus = "missing"
+	router.KeyLastTestedAt = nil
+	router.UpdatedAt = time.Now().UTC()
+
+	return router, nil
+}
+
+// TestRouterPrivateKey runs a mock private key validation.
+func (store *Store) TestRouterPrivateKey(id int64) (*Router, error) {
+	store.mu.Lock()
+	defer store.mu.Unlock()
+
+	router, ok := store.routers[id]
+	if !ok {
+		return nil, ErrNotFound
+	}
+
+	testedAt := time.Now().UTC()
+	router.KeyLastTestedAt = &testedAt
+	if router.AuthMethod != "private_key_ref" {
+		router.KeyTestStatus = "not_applicable"
+	} else if router.PrivateKey == "" {
+		router.KeyTestStatus = "missing"
+	} else {
+		router.KeyTestStatus = "passed"
+	}
+	router.UpdatedAt = testedAt
+
+	return router, nil
 }
 
 // InterfacesByRouter returns discovered interfaces for a router.
@@ -219,6 +319,176 @@ func (store *Store) Interfaces() []*Interface {
 	sort.Slice(list, func(i, j int) bool { return list[i].ID < list[j].ID })
 
 	return list
+}
+
+// AutoConfigInterfaces discovers and replaces interfaces for a router.
+func (store *Store) AutoConfigInterfaces(routerID int64) ([]*Interface, error) {
+	store.mu.Lock()
+	defer store.mu.Unlock()
+
+	router, ok := store.routers[routerID]
+	if !ok {
+		return nil, ErrNotFound
+	}
+
+	enabledByName := make(map[string]bool)
+	backup := make([]*Interface, 0)
+	for id, iface := range store.interfaces {
+		if iface.RouterID != routerID {
+			continue
+		}
+		backup = append(backup, cloneInterface(iface))
+		enabledByName[iface.InterfaceName] = iface.Enabled
+		delete(store.interfaces, id)
+	}
+	if len(backup) > 0 {
+		sort.Slice(backup, func(i, j int) bool { return backup[i].ID < backup[j].ID })
+		store.lastAutoCfg[routerID] = backup
+	}
+
+	seedOctet := int((routerID % 220) + 20) // keep inside usable RFC5737-like range
+	templates := []struct {
+		name      string
+		source    string
+		network   string
+		ifaceType string
+		desc      string
+		bandwidth int
+	}{
+		{
+			name:      "GigabitEthernet0/0",
+			source:    "198.51." + itoa(seedOctet) + ".2",
+			network:   "198.51." + itoa(seedOctet) + ".0/30",
+			ifaceType: "transit",
+			desc:      "Auto-discovered transit uplink",
+			bandwidth: maxInt(router.CapacityMbps, 1000),
+		},
+		{
+			name:      "GigabitEthernet0/1",
+			source:    "203.0." + itoa(seedOctet) + ".2",
+			network:   "203.0." + itoa(seedOctet) + ".0/30",
+			ifaceType: "peer",
+			desc:      "Auto-discovered peering interface",
+			bandwidth: maxInt(router.CapacityMbps, 1000),
+		},
+	}
+
+	if router.Vendor == "frr" {
+		templates[0].name = "eth0"
+		templates[1].name = "eth1"
+	}
+
+	result := make([]*Interface, 0, len(templates))
+	for _, template := range templates {
+		store.nextInterfaceID++
+		enabled, seen := enabledByName[template.name]
+		if !seen {
+			enabled = true
+		}
+		iface := &Interface{
+			ID:            store.nextInterfaceID,
+			RouterID:      routerID,
+			InterfaceName: template.name,
+			SourceAddress: template.source,
+			SourceNetwork: template.network,
+			ProviderName:  router.ProviderName,
+			InterfaceType: template.ifaceType,
+			BandwidthMbps: template.bandwidth,
+			Description:   template.desc,
+			Enabled:       enabled,
+		}
+		store.interfaces[iface.ID] = iface
+		result = append(result, iface)
+	}
+
+	sort.Slice(result, func(i, j int) bool { return result[i].ID < result[j].ID })
+
+	return result, nil
+}
+
+// UndoAutoConfigInterfaces restores the previous interface set saved during autoconfig.
+func (store *Store) UndoAutoConfigInterfaces(routerID int64) ([]*Interface, error) {
+	store.mu.Lock()
+	defer store.mu.Unlock()
+
+	if _, ok := store.routers[routerID]; !ok {
+		return nil, ErrNotFound
+	}
+
+	backup, ok := store.lastAutoCfg[routerID]
+	if !ok || len(backup) == 0 {
+		return nil, ErrNoAutoConfigSnapshot
+	}
+
+	for id, iface := range store.interfaces {
+		if iface.RouterID == routerID {
+			delete(store.interfaces, id)
+		}
+	}
+
+	result := make([]*Interface, 0, len(backup))
+	for _, saved := range backup {
+		store.nextInterfaceID++
+		restored := cloneInterface(saved)
+		restored.ID = store.nextInterfaceID
+		store.interfaces[restored.ID] = restored
+		result = append(result, restored)
+	}
+
+	delete(store.lastAutoCfg, routerID)
+
+	return result, nil
+}
+
+// UpdateInterface replaces mutable fields on an existing interface.
+func (store *Store) UpdateInterface(id int64, updated *Interface) (*Interface, error) {
+	store.mu.Lock()
+	defer store.mu.Unlock()
+
+	existing, ok := store.interfaces[id]
+	if !ok {
+		return nil, ErrNotFound
+	}
+
+	updated.ID = existing.ID
+	updated.RouterID = existing.RouterID
+	updated.ProviderName = existing.ProviderName
+	store.interfaces[id] = updated
+
+	return updated, nil
+}
+
+// CreateInterface adds a new interface to a router.
+func (store *Store) CreateInterface(routerID int64, iface *Interface) (*Interface, error) {
+	store.mu.Lock()
+	defer store.mu.Unlock()
+
+	router, ok := store.routers[routerID]
+	if !ok {
+		return nil, ErrNotFound
+	}
+
+	store.nextInterfaceID++
+	iface.ID = store.nextInterfaceID
+	iface.RouterID = routerID
+	iface.ProviderName = router.ProviderName
+	store.interfaces[iface.ID] = iface
+
+	return iface, nil
+}
+
+// DeleteInterface removes an interface by ID.
+func (store *Store) DeleteInterface(id int64) error {
+	store.mu.Lock()
+	defer store.mu.Unlock()
+
+	if _, ok := store.interfaces[id]; !ok {
+		return ErrNotFound
+	}
+
+	delete(store.interfaces, id)
+
+	return nil
 }
 
 // Jobs returns all measurement jobs.
@@ -338,4 +608,85 @@ func (store *Store) CreateDatabaseBackup() *DatabaseBackup {
 
 func round1(value float64) float64 {
 	return float64(int(value*10+0.5)) / 10
+}
+
+func maxInt(a, b int) int {
+	if a > b {
+		return a
+	}
+	return b
+}
+
+func cloneInterface(iface *Interface) *Interface {
+	return &Interface{
+		ID:            iface.ID,
+		RouterID:      iface.RouterID,
+		InterfaceName: iface.InterfaceName,
+		SourceAddress: iface.SourceAddress,
+		SourceNetwork: iface.SourceNetwork,
+		ProviderName:  iface.ProviderName,
+		InterfaceType: iface.InterfaceType,
+		BandwidthMbps: iface.BandwidthMbps,
+		Description:   iface.Description,
+		Enabled:       iface.Enabled,
+	}
+}
+
+func defaultPollingStages(activeState string) []PollingStage {
+	stages := []string{
+		"logging into router",
+		"fetching routing table",
+		"fetching configuration",
+		"parsing routing table",
+		"pinging network",
+	}
+
+	result := make([]PollingStage, 0, len(stages))
+	activeIndex := 0
+	switch activeState {
+	case "pending":
+		activeIndex = 0
+	case "running":
+		activeIndex = 2
+	case "failed":
+		activeIndex = 3
+	default:
+		activeIndex = len(stages) - 1
+	}
+
+	now := time.Now().UTC()
+
+	for index, name := range stages {
+		state := "completed"
+		updatedAt := now.Add(time.Duration(index-len(stages)) * 3 * time.Minute)
+		var startedAt *time.Time
+		var completedAt *time.Time
+		switch {
+		case index < activeIndex:
+			state = "completed"
+		case index == activeIndex:
+			state = activeState
+		default:
+			state = "pending"
+		}
+
+		if state == "completed" || state == "running" || state == "failed" {
+			started := updatedAt.Add(-2 * time.Minute)
+			startedAt = &started
+		}
+		if state == "completed" {
+			completed := updatedAt
+			completedAt = &completed
+		}
+
+		result = append(result, PollingStage{
+			Name:        name,
+			State:       state,
+			StartedAt:   startedAt,
+			CompletedAt: completedAt,
+			UpdatedAt:   updatedAt,
+		})
+	}
+
+	return result
 }

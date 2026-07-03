@@ -1,6 +1,6 @@
 Project Proposal: BGP Route Performance Monitoring and Optimization Platform
 
-Version: Draft v0.1
+Version: Phase-aligned draft v0.2
 
 1. Overview
 
@@ -27,6 +27,14 @@ Version: Draft v0.1
   - Visualize routing performance interactively.
   - Provide reporting for network operations.
   - Create a foundation for future automation of traffic engineering.
+
+- Current Repository Baseline
+  - Phase 0 scaffolding is already in place for the backend, frontend, database migrations, and supporting docs.
+  - The initial backend boundary is a Go HTTP API using the standard library.
+  - The initial frontend boundary is React with Vite and TypeScript.
+  - PostgreSQL 16 is the baseline datastore, with TimescaleDB deferred until measurement volume justifies it.
+  - Initial router support is Cisco IOS-XE and FRRouting.
+  - The current API surface includes metadata, dashboard summary, sunburst, routers, interfaces, jobs, diagnostics, configuration snapshots, and backups.
 
 - Success Criteria
   - Retrieve the live BGP routing table.
@@ -177,7 +185,7 @@ Version: Draft v0.1
 
 - Administrative and Operational UI
   - Provide a Settings Page for router configuration and administration.
-  - Provide a Status Tab for measurement progress.
+  - Provide a Status Tab for measurement progress and router polling lifecycle visibility.
   - Provide a Looking Glass Tab for diagnostics.
   - Provide a Configuration Backups Tab for snapshot comparison and downloads.
 
@@ -247,6 +255,16 @@ Version: Draft v0.1
       - Provide inline help, hover tips, and setup instructions for settings fields wherever clarification is useful.
       - Show a router onboarding help file or wizard that explains how to obtain the SSH certificate or key, install it into the system, and complete router setup.
       - Provide help icons or hover hints next to router connection fields, backup settings, and interface metadata fields.
+    - Router Polling Status
+      - Show the live polling lifecycle for each router in the Status Tab.
+      - Surface the following stages in order:
+        - Logging into router
+        - Fetching routing table
+        - Fetching configuration
+        - Parsing routing table
+        - Pinging network
+      - Display a visible state for each stage, such as pending, running, completed, or failed.
+      - Highlight the active stage so operators can see where each router is in the polling workflow.
     - RBAC and User Management
       - Support role-based access control for the Settings Page.
       - Allow different role types to control access to router configuration, reporting, visualization, and administrative functions.
@@ -397,7 +415,41 @@ Version: Draft v0.1
 - What is the acceptable scan interval for production use?
 - Should alerting be part of the first release or a later phase?
 
-9. Roadmap
+9. Delivery Phases
+
+- Phase 0
+  - Foundation and architecture baseline.
+  - Repository scaffold, schema, API contract, deployment strategy, and security model.
+
+- Phase 1
+  - Core onboarding and route collection.
+  - SSH router onboarding, route parsing, and discovery of upstream interfaces.
+
+- Phase 2
+  - Measurement engine and current-state analysis.
+  - Latency probes, summary generation, and optimization status.
+
+- Phase 3
+  - MVP dashboard and operations UI.
+  - Current optimization visibility, upstream comparisons, and RBAC enforcement.
+
+- Phase 4
+  - Historical analysis and visualization.
+  - Trends, retention queries, and the interactive D3 sunburst.
+
+- Phase 5
+  - Diagnostics, backups, and administration.
+  - Looking Glass, configuration snapshots, backup workflows, and user administration.
+
+- Phase 6
+  - Scale hardening and production rollout.
+  - Volume, resiliency, and operational handoff improvements.
+
+- Phase 7
+  - Future enhancements.
+  - Distributed workers, anomaly detection, alerting, and automation.
+
+10. Roadmap
 
 - MVP
   - Route collection over SSH.

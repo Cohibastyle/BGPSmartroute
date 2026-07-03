@@ -1,27 +1,51 @@
 import { useState } from 'react';
+import { Terminal } from 'lucide-react';
 
 import { api } from '../api';
 import { AsyncBoundary } from '../components';
 import { useAsync } from '../useAsync';
 
+const diagnosticTypeLabels: Record<string, string> = {
+  ping: 'Ping',
+  traceroute: 'Traceroute',
+  bgp_lookup: 'BGP Lookup',
+};
+
+function relativeTime(value: string): string {
+  const ms = Date.now() - new Date(value).getTime();
+  const sec = Math.max(Math.floor(ms / 1000), 0);
+  if (sec < 60) return `${sec}s ago`;
+  const min = Math.floor(sec / 60);
+  if (min < 60) return `${min}m ago`;
+  const hrs = Math.floor(min / 60);
+  if (hrs < 24) return `${hrs}h ago`;
+  return `${Math.floor(hrs / 24)}d ago`;
+}
+
 export function LookingGlassPage() {
   const routers = useAsync(() => api.routers());
+  const interfaces = useAsync(() => api.interfaces());
   const history = useAsync(() => api.diagnostics());
   const [routerName, setRouterName] = useState('');
   const [sourceInterface, setSourceInterface] = useState('');
   const [diagnosticType, setDiagnosticType] = useState('ping');
   const [target, setTarget] = useState('');
-  const [output, setOutput] = useState<string>();
+  const [output, setOutput] = useState<string | null>(null);
   const [running, setRunning] = useState(false);
   const [formError, setFormError] = useState<string>();
+
+  const effectiveRouter = routerName || routers.data?.[0]?.routerName || '';
+  const selectedRouterId = routers.data?.find((r) => r.routerName === effectiveRouter)?.id;
+  const routerInterfaces = interfaces.data?.filter((i) => i.routerId === selectedRouterId) ?? [];
 
   async function run(event: React.FormEvent) {
     event.preventDefault();
     setFormError(undefined);
+    setOutput(null);
     setRunning(true);
     try {
       const result = await api.runDiagnostic({
-        routerName: routerName || routers.data?.[0]?.routerName || '',
+        routerName: effectiveRouter,
         sourceInterface,
         diagnosticType,
         target,
@@ -47,7 +71,13 @@ export function LookingGlassPage() {
       <form className="form-grid" onSubmit={run}>
         <label>
           Router
-          <select value={routerName} onChange={(e) => setRouterName(e.target.value)}>
+          <select
+            value={routerName}
+            onChange={(e) => {
+              setRouterName(e.target.value);
+              setSourceInterface('');
+            }}
+          >
             {routers.data?.map((router) => (
               <option key={router.id} value={router.routerName}>
                 {router.routerName}
@@ -60,15 +90,23 @@ export function LookingGlassPage() {
           <input
             value={sourceInterface}
             onChange={(e) => setSourceInterface(e.target.value)}
-            placeholder="GigabitEthernet0/0"
+            placeholder={routerInterfaces[0]?.interfaceName ?? 'GigabitEthernet0/0'}
+            list="lg-interface-options"
           />
+          {routerInterfaces.length > 0 && (
+            <datalist id="lg-interface-options">
+              {routerInterfaces.map((i) => (
+                <option key={i.id} value={i.interfaceName} />
+              ))}
+            </datalist>
+          )}
         </label>
         <label>
           Type
           <select value={diagnosticType} onChange={(e) => setDiagnosticType(e.target.value)}>
-            <option value="ping">ping</option>
-            <option value="traceroute">traceroute</option>
-            <option value="bgp_lookup">bgp_lookup</option>
+            {Object.entries(diagnosticTypeLabels).map(([value, label]) => (
+              <option key={value} value={value}>{label}</option>
+            ))}
           </select>
         </label>
         <label>
@@ -88,7 +126,25 @@ export function LookingGlassPage() {
         </div>
       </form>
 
-      {output && <pre className="terminal">{output}</pre>}
+      <div className="lg-result-section">
+        <div className="lg-result-header">
+          <h2 className="section-title" style={{ margin: 0 }}>Result</h2>
+          {running && <span className="lg-running-badge">Running…</span>}
+        </div>
+        {running ? (
+          <div className="lg-result-empty">
+            <Terminal size={20} className="lg-result-icon" />
+            <span>Waiting for response…</span>
+          </div>
+        ) : output !== null ? (
+          <pre className="terminal">{output || '(no output)'}</pre>
+        ) : (
+          <div className="lg-result-empty">
+            <Terminal size={20} className="lg-result-icon" />
+            <span>Run a diagnostic above to see output here.</span>
+          </div>
+        )}
+      </div>
 
       <h2 className="section-title">Recent diagnostics</h2>
       <AsyncBoundary loading={history.loading} error={history.error}>
@@ -105,13 +161,15 @@ export function LookingGlassPage() {
           <tbody>
             {history.data?.map((run) => (
               <tr key={run.id}>
-                <td>{run.diagnosticType}</td>
+                <td>{diagnosticTypeLabels[run.diagnosticType] ?? run.diagnosticType}</td>
                 <td>{run.routerName}</td>
                 <td>{run.target}</td>
                 <td>
                   <span className="pill optimal">{run.status}</span>
                 </td>
-                <td>{new Date(run.executedAt).toLocaleString()}</td>
+                <td title={new Date(run.executedAt).toLocaleString()}>
+                  {relativeTime(run.executedAt)}
+                </td>
               </tr>
             ))}
           </tbody>

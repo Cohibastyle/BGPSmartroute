@@ -56,9 +56,13 @@ export interface Router {
   routerName: string;
   providerName: string;
   vendor: string;
+  routerModel: string;
   managementAddress: string;
   username: string;
   authMethod: string;
+  hasPrivateKey: boolean;
+  keyTestStatus: string;
+  keyLastTestedAt?: string;
   description: string;
   capacityMbps: number;
   enabled: boolean;
@@ -67,15 +71,26 @@ export interface Router {
   pingTimeoutMs: number;
   backupIntervalMinutes: number;
   retentionCount: number;
+  pollingStages: {
+    name: string;
+    state: string;
+    startedAt?: string;
+    completedAt?: string;
+    updatedAt: string;
+  }[];
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface RouterInput {
   routerName: string;
   providerName: string;
   vendor: string;
+  routerModel: string;
   managementAddress: string;
   username: string;
   authMethod: string;
+  privateKey?: string;
   description: string;
   capacityMbps: number;
   enabled: boolean;
@@ -84,6 +99,13 @@ export interface RouterInput {
   pingTimeoutMs: number;
   backupIntervalMinutes: number;
   retentionCount: number;
+  pollingStages?: {
+    name: string;
+    state: string;
+    startedAt?: string;
+    completedAt?: string;
+    updatedAt?: string;
+  }[];
 }
 
 export interface Interface {
@@ -95,6 +117,17 @@ export interface Interface {
   providerName: string;
   interfaceType: string;
   bandwidthMbps: number;
+  description: string;
+  enabled: boolean;
+}
+
+export interface InterfaceInput {
+  interfaceName: string;
+  sourceAddress: string;
+  sourceNetwork?: string;
+  interfaceType: string;
+  bandwidthMbps: number;
+  description: string;
   enabled: boolean;
 }
 
@@ -166,8 +199,36 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ enabled }),
     }),
+  setRouterPrivateKey: (id: number, privateKey: string) =>
+    request<Router>(`/api/v1/routers/${id}/private-key`, {
+      method: 'POST',
+      body: JSON.stringify({ privateKey }),
+    }),
+  deleteRouterPrivateKey: (id: number) =>
+    request<Router>(`/api/v1/routers/${id}/private-key`, { method: 'DELETE' }),
+  testRouterPrivateKey: (id: number) =>
+    request<Router>(`/api/v1/routers/${id}/private-key/test`, { method: 'POST' }),
   interfaces: () =>
     request<ListResponse<Interface>>('/api/v1/interfaces').then((r) => r.items),
+  createRouterInterface: (routerId: number, input: InterfaceInput) =>
+    request<Interface>(`/api/v1/routers/${routerId}/interfaces`, {
+      method: 'POST',
+      body: JSON.stringify(input),
+    }),
+  updateInterface: (id: number, input: InterfaceInput) =>
+    request<Interface>(`/api/v1/interfaces/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(input),
+    }),
+  deleteInterface: (id: number) => request<void>(`/api/v1/interfaces/${id}`, { method: 'DELETE' }),
+  autoConfigRouterInterfaces: (routerId: number) =>
+    request<ListResponse<Interface>>(`/api/v1/routers/${routerId}/interfaces/autoconfig`, {
+      method: 'POST',
+    }).then((r) => r.items),
+  undoAutoConfigRouterInterfaces: (routerId: number) =>
+    request<ListResponse<Interface>>(`/api/v1/routers/${routerId}/interfaces/autoconfig/undo`, {
+      method: 'POST',
+    }).then((r) => r.items),
   jobs: () => request<ListResponse<Job>>('/api/v1/jobs').then((r) => r.items),
   diagnostics: () =>
     request<ListResponse<DiagnosticRun>>('/api/v1/diagnostics').then((r) => r.items),

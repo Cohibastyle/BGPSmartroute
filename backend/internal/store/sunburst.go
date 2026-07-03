@@ -43,9 +43,9 @@ func (store *Store) Sunburst() *SunburstNode {
 				twentyFourCount := 2 + next(3)
 				for f := 0; f < twentyFourCount; f++ {
 					third := thirdBase + next(8)
-					opt := float64(20 + next(81))     // 20-100% optimized
-					latency := float64(8 + next(70))  // 8-77 ms
-					routes := 1 + next(6)             // 1-6 representative routes
+					opt := float64(20 + next(81))    // 20-100% optimized
+					latency := float64(8 + next(70)) // 8-77 ms
+					routes := 1 + next(6)            // 1-6 representative routes
 					leaf := &SunburstNode{
 						Name:            itoa(first) + "." + itoa(second) + "." + itoa(third) + ".0/24",
 						Prefix:          itoa(first) + "." + itoa(second) + "." + itoa(third) + ".0/24",
