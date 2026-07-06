@@ -20,6 +20,7 @@ const emptyRouter: RouterInput = {
   parallelPingStreams: 250,
   timeBetweenPingsMs: 0,
   pingTimeoutMs: 1000,
+  pollIntervalSeconds: 300,
   backupIntervalMinutes: 60,
   retentionCount: 30,
 };
@@ -78,6 +79,7 @@ function toRouterInput(router: Router): RouterInput {
     parallelPingStreams: router.parallelPingStreams,
     timeBetweenPingsMs: router.timeBetweenPingsMs,
     pingTimeoutMs: router.pingTimeoutMs,
+    pollIntervalSeconds: router.pollIntervalSeconds,
     backupIntervalMinutes: router.backupIntervalMinutes,
     retentionCount: router.retentionCount,
     pollingStages: router.pollingStages,
@@ -651,6 +653,16 @@ export function SettingsPage() {
             <input
               value={editForm.username}
               onChange={(e) => updateEdit('username', e.target.value)}
+            />
+          </label>
+          <label>
+            Wait between Scans (seconds)
+            <input
+              type="number"
+              min={1}
+              max={86400}
+              value={editForm.pollIntervalSeconds}
+              onChange={(e) => updateEdit('pollIntervalSeconds', Number(e.target.value) || 0)}
             />
           </label>
           <label className="form-span">

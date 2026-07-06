@@ -22,6 +22,7 @@ type Router struct {
 	ParallelPingStreams int            `json:"parallelPingStreams"`
 	TimeBetweenPingsMs  int            `json:"timeBetweenPingsMs"`
 	PingTimeoutMs       int            `json:"pingTimeoutMs"`
+	PollIntervalSeconds int            `json:"pollIntervalSeconds"`
 	BackupIntervalMin   int            `json:"backupIntervalMinutes"`
 	RetentionCount      int            `json:"retentionCount"`
 	PollingStages       []PollingStage `json:"pollingStages"`

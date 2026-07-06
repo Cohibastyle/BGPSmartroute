@@ -69,6 +69,7 @@ export interface Router {
   parallelPingStreams: number;
   timeBetweenPingsMs: number;
   pingTimeoutMs: number;
+  pollIntervalSeconds: number;
   backupIntervalMinutes: number;
   retentionCount: number;
   pollingStages: {
@@ -97,6 +98,7 @@ export interface RouterInput {
   parallelPingStreams: number;
   timeBetweenPingsMs: number;
   pingTimeoutMs: number;
+  pollIntervalSeconds: number;
   backupIntervalMinutes: number;
   retentionCount: number;
   pollingStages?: {

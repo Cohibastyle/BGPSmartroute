@@ -52,9 +52,9 @@ func (store *Store) seed() {
 	now := time.Now().UTC()
 
 	seedRouters := []*Router{
-		{RouterName: "edge-router-01", ProviderName: "ISP-A", Vendor: "cisco-ios-xe", RouterModel: "ASR-1001-X", ManagementAddress: "10.0.0.1", Username: "netops", AuthMethod: "private_key_ref", HasPrivateKey: true, PrivateKey: "-----BEGIN PRIVATE KEY-----\nmock\n-----END PRIVATE KEY-----", KeyTestStatus: "passed", Description: "Primary transit edge", CapacityMbps: 10000, Enabled: true, ParallelPingStreams: 250, TimeBetweenPingsMs: 0, PingTimeoutMs: 1000, BackupIntervalMin: 60, RetentionCount: 30, PollingStages: defaultPollingStages("running")},
-		{RouterName: "edge-router-02", ProviderName: "ISP-B", Vendor: "frr", RouterModel: "FRR 10.1", ManagementAddress: "10.0.0.2", Username: "netops", AuthMethod: "private_key_ref", HasPrivateKey: true, PrivateKey: "-----BEGIN PRIVATE KEY-----\nmock\n-----END PRIVATE KEY-----", KeyTestStatus: "untested", Description: "Secondary transit edge", CapacityMbps: 5000, Enabled: true, ParallelPingStreams: 500, TimeBetweenPingsMs: 5, PingTimeoutMs: 1500, BackupIntervalMin: 120, RetentionCount: 20, PollingStages: defaultPollingStages("pending")},
-		{RouterName: "peer-router-03", ProviderName: "ISP-C", Vendor: "cisco-ios-xe", RouterModel: "NCS-540", ManagementAddress: "10.0.0.3", Username: "netops", AuthMethod: "password_ref", KeyTestStatus: "not_applicable", Description: "IX peering router", CapacityMbps: 20000, Enabled: false, ParallelPingStreams: 1000, TimeBetweenPingsMs: 0, PingTimeoutMs: 1000, BackupIntervalMin: 60, RetentionCount: 30, PollingStages: defaultPollingStages("failed")},
+		{RouterName: "edge-router-01", ProviderName: "ISP-A", Vendor: "cisco-ios-xe", RouterModel: "ASR-1001-X", ManagementAddress: "10.0.0.1", Username: "netops", AuthMethod: "private_key_ref", HasPrivateKey: true, PrivateKey: "-----BEGIN PRIVATE KEY-----\nmock\n-----END PRIVATE KEY-----", KeyTestStatus: "passed", Description: "Primary transit edge", CapacityMbps: 10000, Enabled: true, ParallelPingStreams: 250, TimeBetweenPingsMs: 0, PingTimeoutMs: 1000, PollIntervalSeconds: 180, BackupIntervalMin: 60, RetentionCount: 30, PollingStages: defaultPollingStages("running")},
+		{RouterName: "edge-router-02", ProviderName: "ISP-B", Vendor: "frr", RouterModel: "FRR 10.1", ManagementAddress: "10.0.0.2", Username: "netops", AuthMethod: "private_key_ref", HasPrivateKey: true, PrivateKey: "-----BEGIN PRIVATE KEY-----\nmock\n-----END PRIVATE KEY-----", KeyTestStatus: "untested", Description: "Secondary transit edge", CapacityMbps: 5000, Enabled: true, ParallelPingStreams: 500, TimeBetweenPingsMs: 5, PingTimeoutMs: 1500, PollIntervalSeconds: 300, BackupIntervalMin: 120, RetentionCount: 20, PollingStages: defaultPollingStages("pending")},
+		{RouterName: "peer-router-03", ProviderName: "ISP-C", Vendor: "cisco-ios-xe", RouterModel: "NCS-540", ManagementAddress: "10.0.0.3", Username: "netops", AuthMethod: "password_ref", KeyTestStatus: "not_applicable", Description: "IX peering router", CapacityMbps: 20000, Enabled: false, ParallelPingStreams: 1000, TimeBetweenPingsMs: 0, PingTimeoutMs: 1000, PollIntervalSeconds: 600, BackupIntervalMin: 60, RetentionCount: 30, PollingStages: defaultPollingStages("failed")},
 	}
 	for _, router := range seedRouters {
 		store.nextRouterID++
@@ -64,7 +64,14 @@ func (store *Store) seed() {
 			router.KeyLastTestedAt = &testedAt
 		}
 		router.CreatedAt = now.Add(-72 * time.Hour)
-		router.UpdatedAt = now.Add(-2 * time.Hour)
+		switch router.ID {
+		case 1:
+			router.UpdatedAt = now.Add(-45 * time.Second)
+		case 2:
+			router.UpdatedAt = now.Add(-250 * time.Second)
+		default:
+			router.UpdatedAt = now.Add(-2 * time.Hour)
+		}
 		store.routers[router.ID] = router
 	}
 

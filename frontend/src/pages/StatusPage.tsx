@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ChevronRight } from 'lucide-react';
 
-import { api, type Job } from '../api';
+import { api, type Job, type Router } from '../api';
 import { AsyncBoundary } from '../components';
 import { useAsync } from '../useAsync';
 
@@ -42,6 +42,46 @@ function formatRelativeTime(value?: string): string {
   return `${days}d ago`;
 }
 
+function latestPollCompletionAt(router: Router): number {
+  const completedTimestamps = (router.pollingStages ?? [])
+    .map((stage) => stage.completedAt)
+    .filter((value): value is string => Boolean(value))
+    .map((value) => new Date(value).getTime())
+    .filter((value) => Number.isFinite(value));
+
+  if (completedTimestamps.length > 0) {
+    return Math.max(...completedTimestamps);
+  }
+
+  return new Date(router.updatedAt).getTime();
+}
+
+function nextPollCountdownSeconds(router: Router, nowMs: number): number {
+  if (!router.enabled) {
+    return 0;
+  }
+
+  const completionMs = latestPollCompletionAt(router);
+  const waitMs = Math.max(router.pollIntervalSeconds, 1) * 1000;
+  return Math.max(Math.ceil((completionMs + waitMs - nowMs) / 1000), 0);
+}
+
+function formatCountdown(seconds: number, enabled: boolean): string {
+  if (!enabled) {
+    return 'Disabled';
+  }
+  if (seconds <= 0) {
+    return 'Now';
+  }
+
+  const mins = Math.floor(seconds / 60);
+  const secs = seconds % 60;
+  if (mins === 0) {
+    return `${secs}s`;
+  }
+  return `${mins}m ${secs}s`;
+}
+
 function routerHealth(stages: { state: string }[]): 'good' | 'warn' | 'error' {
   if (stages.some((stage) => stage.state === 'failed')) {
     return 'error';
@@ -74,6 +114,7 @@ export function StatusPage() {
   const jobs = useAsync(() => api.jobs());
   const routers = useAsync(() => api.routers());
   const [selectedRouterId, setSelectedRouterId] = useState<number | null>(null);
+  const [nowMs, setNowMs] = useState(() => Date.now());
 
   useEffect(() => {
     const timer = window.setInterval(() => {
@@ -82,6 +123,13 @@ export function StatusPage() {
     }, 10000);
     return () => window.clearInterval(timer);
   }, [jobs, routers]);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setNowMs(Date.now());
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   const jobsByRouter = useMemo(() => {
     const map = new Map<string, Job>();
@@ -106,6 +154,7 @@ export function StatusPage() {
     const health = routerHealth(stages);
     const job = jobsByRouter.get(selectedRouter.routerName);
     const failedStages = stages.filter((stage) => stage.state === 'failed').length;
+    const nextPollInSeconds = nextPollCountdownSeconds(selectedRouter, nowMs);
     const pct =
       !job || job.totalBlocks === 0
         ? 0
@@ -150,6 +199,9 @@ export function StatusPage() {
           <div className="job-metrics">
             <span>Current stage: {currentStageName(stages)}</span>
             <span>Failed stages: {failedStages}</span>
+            <span>
+              Wait between Scans: {formatCountdown(nextPollInSeconds, selectedRouter.enabled)}
+            </span>
             <span>Last updated: {formatRelativeTime(selectedRouter.updatedAt)}</span>
           </div>
           {job ? (
@@ -251,6 +303,7 @@ export function StatusPage() {
             const stages = router.pollingStages ?? [];
             const health = routerHealth(stages);
             const failedStages = stages.filter((stage) => stage.state === 'failed').length;
+            const nextPollInSeconds = nextPollCountdownSeconds(router, nowMs);
             const job = jobsByRouter.get(router.routerName);
             const pct =
               !job || job.totalBlocks === 0
@@ -285,6 +338,10 @@ export function StatusPage() {
                   <div>
                     <span className="muted">Failed stages</span>
                     <strong>{failedStages}</strong>
+                  </div>
+                  <div>
+                    <span className="muted">Wait between Scans</span>
+                    <strong>{formatCountdown(nextPollInSeconds, router.enabled)}</strong>
                   </div>
                 </div>
                 <div className="bar-track">

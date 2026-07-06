@@ -37,6 +37,7 @@ type routerRequest struct {
 	ParallelPingStreams int                  `json:"parallelPingStreams"`
 	TimeBetweenPingsMs  int                  `json:"timeBetweenPingsMs"`
 	PingTimeoutMs       int                  `json:"pingTimeoutMs"`
+	PollIntervalSeconds int                  `json:"pollIntervalSeconds"`
 	BackupIntervalMin   int                  `json:"backupIntervalMinutes"`
 	RetentionCount      int                  `json:"retentionCount"`
 	PollingStages       []store.PollingStage `json:"pollingStages"`
@@ -64,6 +65,9 @@ func (payload routerRequest) validate() error {
 	if payload.TimeBetweenPingsMs < 0 || payload.TimeBetweenPingsMs > 10000 {
 		return fmt.Errorf("timeBetweenPingsMs must be between 0 and 10000")
 	}
+	if payload.PollIntervalSeconds < 1 || payload.PollIntervalSeconds > 86400 {
+		return fmt.Errorf("pollIntervalSeconds must be between 1 and 86400")
+	}
 	return nil
 }
 
@@ -76,6 +80,9 @@ func (payload routerRequest) withDefaults() routerRequest {
 	}
 	if payload.PingTimeoutMs == 0 {
 		payload.PingTimeoutMs = 1000
+	}
+	if payload.PollIntervalSeconds == 0 {
+		payload.PollIntervalSeconds = 300
 	}
 	if payload.BackupIntervalMin == 0 {
 		payload.BackupIntervalMin = 60
@@ -107,6 +114,7 @@ func (payload routerRequest) toRouter() *store.Router {
 		ParallelPingStreams: payload.ParallelPingStreams,
 		TimeBetweenPingsMs:  payload.TimeBetweenPingsMs,
 		PingTimeoutMs:       payload.PingTimeoutMs,
+		PollIntervalSeconds: payload.PollIntervalSeconds,
 		BackupIntervalMin:   payload.BackupIntervalMin,
 		RetentionCount:      payload.RetentionCount,
 		PollingStages:       payload.PollingStages,
